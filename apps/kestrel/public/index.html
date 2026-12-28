@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Tell</title>
+
+    <!--
+      A stage polygraph. The subject rests a thumb on the sensor, the trace and
+      the pulse react, and when they let go the phone gives its verdict out
+      loud: truth or lie.
+
+      Installed from the home screen it opens without Safari's chrome, and the
+      service worker keeps it working with no signal. The method lives in the
+      README next to this folder, which is never served.
+    -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Tell" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+
+    <style>
+      :root {
+        --calm: #3dff8f;
+        --warm: #ffc93d;
+        --hot: #ff3b3b;
+        --dim: #5b6b62;
+        --panel: #0c120f;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        color: #e8fff1;
+        font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        touch-action: none;
+      }
+
+      main {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.1fr);
+        padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        gap: 12px;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        color: var(--dim);
+      }
+
+      #icon {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+      }
+
+      #subject {
+        color: #e8fff1;
+        font-weight: 600;
+        padding: 6px 10px;
+        border: 1px solid #1f2b25;
+        border-radius: 6px;
+      }
+
+      #rate {
+        text-align: right;
+        min-width: 7.5ch;
+      }
+
+      #rate b {
+        display: block;
+        font-size: 26px;
+        letter-spacing: 0;
+        color: var(--calm);
+        transition: color 0.4s;
+      }
+
+      #scope {
+        position: relative;
+        border: 1px solid #13201a;
+        border-radius: 10px;
+        background: var(--panel);
+        overflow: hidden;
+      }
+
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      #status {
+        text-align: center;
+        font-size: 14px;
+        letter-spacing: 0.18em;
+        color: var(--dim);
+        min-height: 1.4em;
+      }
+
+      #pad {
+        display: grid;
+        place-items: center;
+      }
+
+      #sensor {
+        width: min(58vw, 34vh, 260px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        border: 2px solid #1f3a2c;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle, #0f1f17 0%, #050a07 70%);
+        transition:
+          border-color 0.25s,
+          box-shadow 0.25s;
+      }
+
+      #sensor svg {
+        width: 62%;
+        height: 62%;
+        opacity: 0.55;
+      }
+
+      #sensor.on {
+        border-color: var(--calm);
+        box-shadow: 0 0 40px rgba(61, 255, 143, 0.25);
+      }
+
+      #verdict {
+        position: fixed;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: rgba(0, 0, 0, 0.88);
+        text-align: center;
+        pointer-events: none;
+      }
+
+      #verdict.show {
+        display: flex;
+      }
+
+      #verdict strong {
+        font-size: clamp(64px, 26vw, 160px);
+        line-height: 1;
+        letter-spacing: 0.06em;
+      }
+
+      #verdict span {
+        font-size: 15px;
+        letter-spacing: 0.22em;
+      }
+
+      #verdict.truth strong,
+      #verdict.truth span {
+        color: var(--calm);
+      }
+
+      #verdict.lie strong,
+      #verdict.lie span {
+        color: var(--hot);
+      }
+
+      #verdict.lie {
+        animation: flash 0.25s steps(2) 4;
+      }
+
+      @keyframes flash {
+        50% {
+          background: rgba(120, 0, 0, 0.9);
+        }
+      }
+
+      #crib {
+        position: fixed;
+        inset: 0;
+        display: none;
+        padding: max(24px, env(safe-area-inset-top)) 22px 24px;
+        background: #050806;
+        color: #cfe;
+        font-family: -apple-system, 'Helvetica Neue', sans-serif;
+        font-size: 15px;
+        line-height: 1.45;
+        overflow: auto;
+        touch-action: pan-y;
+      }
+
+      #crib.show {
+        display: block;
+      }
+
+      #crib h2 {
+        margin: 0 0 10px;
+        font-size: 18px;
+      }
+
+      #crib ol {
+        padding-left: 20px;
+      }
+
+      #crib p.small {
+        color: var(--dim);
+        font-size: 13px;
+      }
+
+      /* Sideways: the scope on the left, the sensor on the right. */
+      @media (orientation: landscape) and (max-height: 540px) {
+        main {
+          grid-template-columns: 1.4fr 1fr;
+          grid-template-rows: auto minmax(0, 1fr) auto;
+        }
+        header {
+          grid-column: 1 / -1;
+        }
+        #scope {
+          grid-row: 2 / 4;
+        }
+        #pad {
+          grid-column: 2;
+          grid-row: 2;
+        }
+        #status {
+          grid-column: 2;
+          grid-row: 3;
+        }
+        #sensor {
+          width: min(38vw, 56vh, 240px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div id="icon" aria-label="Instructions">
+          <svg
+            viewBox="0 0 24 24"
+            width="22"
+            height="22"
+            fill="none"
+            stroke="#5b6b62"
+            stroke-width="1.8"
+          >
+            <path d="M2 12h4l2-5 4 10 2-5h8" />
+          </svg>
+        </div>
+        <div id="subject">SUBJECT 1</div>
+        <div id="rate">BPM<b id="bpm">--</b></div>
+      </header>
+
+      <section id="scope"><canvas id="trace"></canvas></section>
+
+      <div id="status">PLACE THUMB ON SENSOR</div>
+
+      <section id="pad">
+        <div id="sensor">
+          <svg
+            viewBox="0 0 100 100"
+            fill="none"
+            stroke="#3dff8f"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          >
+            <path d="M30 70c-6-8-8-18-5-28 4-12 15-20 27-19 13 1 23 12 23 25" />
+            <path d="M38 76c-6-8-8-17-5-26 3-8 10-13 18-12 9 1 15 9 15 18 0 6-1 11-3 16" />
+            <path d="M47 80c-4-7-6-15-4-23 1-4 5-6 8-5 4 1 6 5 6 9 0 9-2 16-6 22" />
+            <path d="M55 84c3-6 5-13 5-20" />
+          </svg>
+        </div>
+      </section>
+    </main>
+
+    <div id="verdict"><strong></strong><span></span></div>
+
+    <div id="crib">
+      <h2>Tell, the handling</h2>
+      <ol>
+        <li>
+          Hold the phone yourself. The subject rests a thumb on the round sensor and keeps it there
+          while they answer.
+        </li>
+        <li>
+          For a <b>truth</b>: do nothing. When they lift their thumb the phone chimes and shows
+          TRUTH.
+        </li>
+        <li>
+          For a <b>lie</b>: while their thumb is on the sensor, rest your own thumb on the left or
+          right edge of the screen for about a second. The pulse climbs and the trace shakes. Let go
+          whenever you like; when they lift their thumb it buzzes and shows LIE.
+        </li>
+        <li>A tap shorter than a second gives no verdict, so a slip announces nothing.</li>
+        <li>
+          Double-tap SUBJECT to move to the next volunteer. Each one gets a resting pulse of their
+          own.
+        </li>
+      </ol>
+      <p>
+        Turn the ring and silent switch off and the volume up: the sounds carry the routine to the
+        back of the room. Hold this icon again any time to see this card. Tap anywhere to close.
+      </p>
+      <p class="small" id="build">Build 1 · 28 Dec</p>
+    </div>
+
+    <script type="module">
+      import {
+        createSubject,
+        step,
+        beginReading,
+        endReading,
+        bpm,
+        trace,
+        MIN_READING_SECONDS,
+      } from './reading.mjs';
+
+      const canvas = document.getElementById('trace');
+      const ctx = canvas.getContext('2d');
+      const bpmEl = document.getElementById('bpm');
+      const statusEl = document.getElementById('status');
+      const sensorEl = document.getElementById('sensor');
+      const subjectEl = document.getElementById('subject');
+      const verdictEl = document.getElementById('verdict');
+      const cribEl = document.getElementById('crib');
+      const iconEl = document.getElementById('icon');
+
+      let subjectNumber = 1;
+      let subject = createSubject(subjectNumber);
+
+      /*
+       * Touches by identifier. A touch belongs to the sensor if it started on
+       * the sensor, and to an edge if it started in the outer strip of the
+       * screen. Where a touch lands first is what it is for the rest of its
+       * life, so a thumb sliding off the sensor does not become an edge hold.
+       */
+      const touches = new Map();
+      const EDGE_FRACTION = 0.11;
+
+      const sensorHeld = () => [...touches.values()].includes('sensor');
+      const edgeHeld = () => [...touches.values()].includes('edge');
+
+      function classify(x, y) {
+        const rect = sensorEl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        // A little generous: a nervous thumb lands off-centre.
+        if (Math.hypot(x - cx, y - cy) <= (rect.width / 2) * 1.12) return 'sensor';
+        const edge = window.innerWidth * EDGE_FRACTION;
+        if (x <= edge || x >= window.innerWidth - edge) return 'edge';
+        return 'other';
+      }
+
+      // --- sound ------------------------------------------------------------
+      // Built from oscillators so there is nothing to fetch. Safari only lets a
+      // page make a sound after a touch, so the context is woken on the first.
+      let audio = null;
+      function wakeAudio() {
+        if (!audio) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audio = new Ctx();
+        }
+        if (audio && audio.state === 'suspended') audio.resume();
+      }
+
+      function tone(freq, start, length, { type = 'sine', gain = 0.25 } = {}) {
+        if (!audio) return;
+        const osc = audio.createOscillator();
+        const amp = audio.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        const t0 = audio.currentTime + start;
+        amp.gain.setValueAtTime(0.0001, t0);
+        amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.01);
+        amp.gain.exponentialRampToValueAtTime(0.0001, t0 + length);
+        osc.connect(amp).connect(audio.destination);
+        osc.start(t0);
+        osc.stop(t0 + length + 0.02);
+      }
+
+      const sounds = {
+        beat: (stress) => tone(880 + stress * 220, 0, 0.06, { gain: 0.12 + stress * 0.1 }),
+        truth: () => {
+          tone(660, 0, 0.18, { gain: 0.3 });
+          tone(990, 0.16, 0.32, { gain: 0.3 });
+        },
+        lie: () => {
+          tone(110, 0, 0.75, { type: 'sawtooth', gain: 0.35 });
+          tone(116, 0, 0.75, { type: 'square', gain: 0.18 });
+        },
+      };
+
+      // --- keeping the screen awake ------------------------------------------
+      let wakeLock = null;
+      async function keepAwake() {
+        try {
+          if ('wakeLock' in navigator && !wakeLock) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => (wakeLock = null));
+          }
+        } catch {
+          // Not offered here, or refused: the phone's own sleep timer applies.
+        }
+      }
+
+      // --- the verdict --------------------------------------------------------
+      let verdictTimer = 0;
+      function showVerdict(verdict) {
+        clearTimeout(verdictTimer);
+        verdictEl.className = `show ${verdict}`;
+        verdictEl.querySelector('strong').textContent = verdict === 'lie' ? 'LIE' : 'TRUTH';
+        verdictEl.querySelector('span').textContent =
+          verdict === 'lie' ? 'DECEPTION INDICATED' : 'NO DECEPTION INDICATED';
+        sounds[verdict]();
+        verdictTimer = setTimeout(hideVerdict, 3200);
+      }
+      function hideVerdict() {
+        clearTimeout(verdictTimer);
+        verdictEl.className = '';
+      }
+
+      // --- touches ------------------------------------------------------------
+      let sensorSince = 0;
+
+      document.addEventListener(
+        'touchstart',
+        (event) => {
+          // The crib card scrolls; everywhere else a touch is the routine's.
+          if (cribEl.classList.contains('show')) return;
+          event.preventDefault();
+          wakeAudio();
+          keepAwake();
+          const hadSensor = sensorHeld();
+          for (const touch of event.changedTouches) {
+            touches.set(touch.identifier, classify(touch.clientX, touch.clientY));
+          }
+          if (!hadSensor && sensorHeld()) {
+            hideVerdict();
+            beginReading(subject);
+            sensorSince = performance.now();
+            sensorEl.classList.add('on');
+            statusEl.textContent = 'READING';
+          }
+        },
+        { passive: false },
+      );
+
+      function lift(event) {
+        const hadSensor = sensorHeld();
+        for (const touch of event.changedTouches) touches.delete(touch.identifier);
+        if (hadSensor && !sensorHeld()) {
+          sensorEl.classList.remove('on');
+          const verdict = endReading(subject);
+          if (verdict) {
+            showVerdict(verdict);
+            statusEl.textContent = 'PLACE THUMB ON SENSOR';
+          } else {
+            statusEl.textContent = 'HOLD STEADY';
+            setTimeout(() => {
+              if (!sensorHeld()) statusEl.textContent = 'PLACE THUMB ON SENSOR';
+            }, 1400);
+          }
+        }
+      }
+      document.addEventListener('touchend', lift, { passive: false });
+      document.addEventListener('touchcancel', lift, { passive: false });
+
+      // Double-tap the subject label for the next volunteer.
+      let lastSubjectTap = 0;
+      subjectEl.addEventListener('touchend', () => {
+        const now = performance.now();
+        if (now - lastSubjectTap < 380) {
+          subjectNumber += 1;
+          subject = createSubject(subjectNumber);
+          subjectEl.textContent = `SUBJECT ${subjectNumber}`;
+          hideVerdict();
+          lastSubjectTap = 0;
+        } else {
+          lastSubjectTap = now;
+        }
+      });
+
+      // Hold the icon for the crib card; tap anywhere to close it.
+      let cribTimer = 0;
+      iconEl.addEventListener('touchstart', () => {
+        cribTimer = setTimeout(() => {
+          touches.clear();
+          sensorEl.classList.remove('on');
+          subject.reading = null;
+          cribEl.classList.add('show');
+        }, 700);
+      });
+      iconEl.addEventListener('touchend', () => clearTimeout(cribTimer));
+      cribEl.addEventListener('click', () => cribEl.classList.remove('show'));
+      cribEl.addEventListener('touchend', () => cribEl.classList.remove('show'));
+
+      // --- drawing ------------------------------------------------------------
+      const HISTORY_SECONDS = 4;
+      const samples = [];
+      let lastFrame = performance.now();
+      let clock = 0;
+      let lastBeatPhase = 0;
+
+      function resize() {
+        const ratio = window.devicePixelRatio || 1;
+        canvas.width = Math.round(canvas.clientWidth * ratio);
+        canvas.height = Math.round(canvas.clientHeight * ratio);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function colourFor(stress) {
+        if (stress > 0.55) return '#ff3b3b';
+        if (stress > 0.25) return '#ffc93d';
+        return '#3dff8f';
+      }
+
+      function frame(now) {
+        const dt = Math.min(0.1, (now - lastFrame) / 1000);
+        lastFrame = now;
+        clock += dt;
+
+        step(subject, dt, { sensorHeld: sensorHeld(), edgeHeld: edgeHeld() });
+        const holding = sensorHeld();
+        const rate = bpm(subject, clock);
+        const value = holding ? trace(subject, clock, rate) : Math.sin(clock * 0.8) * 0.02;
+        samples.push({ time: clock, value });
+        while (samples.length && clock - samples[0].time > HISTORY_SECONDS) samples.shift();
+
+        // A soft blip on each beat while the sensor is held.
+        if (holding) {
+          const phase = (clock * rate) / 60;
+          if (Math.floor(phase) !== Math.floor(lastBeatPhase)) sounds.beat(subject.stress);
+          lastBeatPhase = phase;
+          if (performance.now() - sensorSince > MIN_READING_SECONDS * 1000) {
+            statusEl.textContent = subject.stress > 0.5 ? 'STRESS RISING' : 'READING';
+          }
+        }
+
+        bpmEl.textContent = holding ? String(rate) : '--';
+        bpmEl.style.color = colourFor(subject.stress);
+
+        // Grid, then the trace scrolling from right to left.
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = '#13261c';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 8; i += 1) {
+          const x = (w * i) / 8;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+        }
+        for (let i = 1; i < 4; i += 1) {
+          const y = (h * i) / 4;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = colourFor(subject.stress);
+        ctx.lineWidth = Math.max(2, w / 220);
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        samples.forEach((sample, i) => {
+          const x = w - ((clock - sample.time) / HISTORY_SECONDS) * w;
+          const y = h / 2 - sample.value * (h * 0.42);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // Back from the background: forget touches the phone never reported ending.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          touches.clear();
+          sensorEl.classList.remove('on');
+          subject.reading = null;
+          wakeLock = null;
+        }
+      });
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+        const hadController = navigator.serviceWorker.controller !== null;
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || reloaded) return;
+          reloaded = true;
+          window.location.reload();
+        });
+      }
+    </script>
+  </body>
+</html>

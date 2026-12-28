@@ -1,0 +1,5 @@
+{
+  "name": "Kestrel",
+  "summary": "A stage polygraph that only lies when you want it to.",
+  "note": "Folders are codenames and the address defaults to the folder name, so this is served at /kestrel. Performed under the name Tell. Override the address on the host with SLUG_KESTREL; set that empty to take it off the air."
+}
