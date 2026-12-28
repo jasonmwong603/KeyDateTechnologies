@@ -13,7 +13,7 @@
     "test": "vitest run && npm run check",
     "test:watch": "vitest",
     "check": "node apps/clockwork/check.mjs && node apps/snapshot/check.mjs && node apps/kestrel/check.mjs",
-    "test:browser": "node apps/clockwork/smoke.mjs && node apps/snapshot/smoke.mjs && node apps/kestrel/smoke.mjs",
+    "test:browser": "node apps/kestrel/smoke.mjs && node apps/clockwork/smoke.mjs && node apps/snapshot/smoke.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
