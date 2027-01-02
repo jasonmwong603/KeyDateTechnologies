@@ -326,7 +326,15 @@ check(
   portrait.over <= 1,
   `${portrait.over}px hidden of "${portrait.text}"`,
 );
-check('portrait gets there by shrinking', portrait.inline, `${portrait.size.toFixed(1)}px`);
+// From January to September the month loses its leading zero and the answer
+// is seven digits, which fits upright at full size: shrinking is only owed to
+// an eight-digit answer. Without this the check fails nine months a year.
+const answerDigits = portrait.text.replace(/\D/g, '').length;
+check(
+  'portrait gets there by shrinking, when it has to',
+  answerDigits < 8 || portrait.inline,
+  `${answerDigits} digits, ${portrait.size.toFixed(1)}px`,
+);
 
 await page.setViewportSize({ width: 844, height: 390 });
 await page.waitForTimeout(120);
