@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Vault</title>
+
+    <!--
+      A digital vault. A volunteer sets a made-up four-digit combination in
+      private and locks it; only that combination opens it again. The method
+      lives in the README next to this folder, which is never served.
+
+      Nothing typed here is stored or sent anywhere.
+    -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Vault" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+
+    <style>
+      :root {
+        --gold: #ffd60a;
+        --steel: #2a2a2c;
+        --steel-light: #3a3a3d;
+        --dim: #6d6d72;
+        --red: #ff453a;
+        --green: #32d74b;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        color: #f2f2f2;
+        font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+        touch-action: manipulation;
+      }
+
+      main {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        padding: max(12px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+        gap: 10px;
+      }
+
+      header {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--dim);
+        font-size: 13px;
+        letter-spacing: 0.2em;
+      }
+
+      #icon {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+      }
+
+      #door {
+        position: relative;
+        width: min(62vw, 34vh, 280px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #4a4a4e, var(--steel) 60%, #161617);
+        border: 6px solid #111;
+        box-shadow:
+          0 0 0 4px var(--steel-light),
+          0 10px 40px rgba(0, 0, 0, 0.8);
+        display: grid;
+        place-items: center;
+        transition:
+          transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
+          opacity 0.9s;
+        transform-origin: left center;
+      }
+
+      #door .bolt {
+        position: absolute;
+        width: 7%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: #1a1a1b;
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      }
+
+      #handle {
+        position: relative;
+        width: 42%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        border: 3px solid var(--gold);
+        display: grid;
+        place-items: center;
+        transition: transform 0.6s;
+      }
+
+      #handle::before,
+      #handle::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 76%;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--gold);
+        transform: translate(-50%, -50%);
+      }
+
+      #handle::after {
+        transform: translate(-50%, -50%) rotate(90deg);
+      }
+
+      #door.turn #handle {
+        transform: rotate(120deg);
+      }
+
+      #door.open {
+        transform: perspective(700px) rotateY(-100deg);
+        opacity: 0.15;
+      }
+
+      #glimpse {
+        position: absolute;
+        bottom: 11%;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 13px;
+        letter-spacing: 0.5em;
+        color: #4b4b4f;
+        opacity: 0;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
+
+      #glimpse.show {
+        opacity: 1;
+      }
+
+      #status {
+        text-align: center;
+        min-height: 3.2em;
+      }
+
+      #status b {
+        display: block;
+        font-size: 20px;
+        letter-spacing: 0.18em;
+      }
+
+      #status small {
+        display: block;
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--dim);
+      }
+
+      #dots {
+        display: flex;
+        gap: 18px;
+        height: 16px;
+      }
+
+      #dots span {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid var(--gold);
+      }
+
+      #dots span.on {
+        background: var(--gold);
+      }
+
+      .shake {
+        animation: shake 0.42s;
+      }
+
+      @keyframes shake {
+        20%,
+        60% {
+          transform: translateX(-10px);
+        }
+        40%,
+        80% {
+          transform: translateX(10px);
+        }
+      }
+
+      #pad {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        width: min(80vw, 300px);
+      }
+
+      #pad button,
+      .action {
+        appearance: none;
+        border: 0;
+        font: inherit;
+        color: #f2f2f2;
+      }
+
+      #pad button {
+        aspect-ratio: 1.35;
+        border-radius: 14px;
+        background: var(--steel);
+        font-size: 28px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #pad button:active {
+        background: var(--steel-light);
+      }
+
+      #pad button.quiet {
+        background: transparent;
+        font-size: 15px;
+        color: var(--dim);
+      }
+
+      .action {
+        width: min(80vw, 300px);
+        padding: 18px;
+        border-radius: 14px;
+        background: var(--gold);
+        color: #000;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      body.opened #status b {
+        color: var(--gold);
+      }
+
+      body.denied #status b {
+        color: var(--red);
+      }
+
+      #crib {
+        position: fixed;
+        inset: 0;
+        display: none;
+        padding: max(24px, env(safe-area-inset-top)) 22px 24px;
+        background: #070707;
+        color: #ddd;
+        font-size: 15px;
+        line-height: 1.45;
+        overflow: auto;
+        touch-action: pan-y;
+      }
+
+      #crib.show {
+        display: block;
+      }
+
+      #crib h2 {
+        margin: 0 0 10px;
+        font-size: 18px;
+      }
+
+      #crib ol {
+        padding-left: 20px;
+      }
+
+      #crib button {
+        margin-top: 8px;
+        padding: 12px 16px;
+        border-radius: 10px;
+        border: 1px solid #444;
+        background: #151515;
+        color: #eee;
+        font: inherit;
+      }
+
+      #crib p.small {
+        color: var(--dim);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div id="icon" aria-label="Instructions">
+          <svg
+            viewBox="0 0 24 24"
+            width="22"
+            height="22"
+            fill="none"
+            stroke="#6d6d72"
+            stroke-width="1.8"
+          >
+            <rect x="4" y="10" width="16" height="11" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+        </div>
+        <div>VAULT</div>
+        <div style="width: 32px"></div>
+      </header>
+
+      <div id="door">
+        <div id="handle"></div>
+        <div id="glimpse"></div>
+      </div>
+
+      <div id="status">
+        <b>SET A COMBINATION</b><small>Any four numbers. Not a real PIN.</small>
+      </div>
+
+      <div id="dots"><span></span><span></span><span></span><span></span></div>
+
+      <div id="pad">
+        <button data-digit="1">1</button>
+        <button data-digit="2">2</button>
+        <button data-digit="3">3</button>
+        <button data-digit="4">4</button>
+        <button data-digit="5">5</button>
+        <button data-digit="6">6</button>
+        <button data-digit="7">7</button>
+        <button data-digit="8">8</button>
+        <button data-digit="9">9</button>
+        <button class="quiet" id="cancel">Cancel</button>
+        <button data-digit="0">0</button>
+        <button class="quiet" id="erase">Delete</button>
+      </div>
+
+      <button class="action hidden" id="open">OPEN</button>
+      <button class="action hidden" id="again">NEW VAULT</button>
+    </main>
+
+    <div id="crib">
+      <h2>The vault, the handling</h2>
+      <ol>
+        <li>
+          Turn away. The volunteer types any four numbers, then types them again to confirm. The
+          door locks.
+        </li>
+        <li>
+          Take the phone to show the room it's locked. <b>Press and hold the gold handle</b> for
+          about half a second: their combination shows faintly under it for as long as you hold. Let
+          go and it's gone.
+        </li>
+        <li>Reveal it your way, digit by digit.</li>
+        <li>
+          Hand the phone back. They press OPEN and type the numbers you called out. Only their own
+          combination opens the door.
+        </li>
+        <li>
+          NEW VAULT starts again. The combination is wiped when the door opens, on reset, and after
+          30 minutes.
+        </li>
+      </ol>
+      <p>Silent switch off and volume up, so the room hears the lock and the door.</p>
+      <button id="restart">Start over now</button>
+      <p class="small">Build 1 · 2 Jan. Tap outside the button to close.</p>
+    </div>
+
+    <script type="module">
+      import {
+        createVault,
+        press,
+        erase,
+        beginEntry,
+        cancelEntry,
+        peek,
+        reset,
+        tick,
+        LENGTH,
+      } from './vault.mjs';
+
+      const vault = createVault(Date.now());
+      const $ = (id) => document.getElementById(id);
+      const door = $('door');
+      const handle = $('handle');
+      const glimpse = $('glimpse');
+      const statusEl = $('status');
+      const dots = [...document.querySelectorAll('#dots span')];
+      const pad = $('pad');
+      const openButton = $('open');
+      const againButton = $('again');
+      const cribEl = $('crib');
+
+      // Twelve bolts round the rim, placed once.
+      for (let i = 0; i < 12; i += 1) {
+        const bolt = document.createElement('div');
+        bolt.className = 'bolt';
+        const angle = (i / 12) * Math.PI * 2;
+        bolt.style.left = `${46.5 + Math.cos(angle) * 41}%`;
+        bolt.style.top = `${46.5 + Math.sin(angle) * 41}%`;
+        door.appendChild(bolt);
+      }
+
+      // --- sound ------------------------------------------------------------
+      let audio = null;
+      function wakeAudio() {
+        if (!audio) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audio = new Ctx();
+        }
+        if (audio && audio.state === 'suspended') audio.resume();
+      }
+      function tone(freq, start, length, { type = 'sine', gain = 0.25 } = {}) {
+        if (!audio) return;
+        const osc = audio.createOscillator();
+        const amp = audio.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        const t0 = audio.currentTime + start;
+        amp.gain.setValueAtTime(0.0001, t0);
+        amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.008);
+        amp.gain.exponentialRampToValueAtTime(0.0001, t0 + length);
+        osc.connect(amp).connect(audio.destination);
+        osc.start(t0);
+        osc.stop(t0 + length + 0.02);
+      }
+      const sounds = {
+        key: () => tone(1250, 0, 0.04, { type: 'square', gain: 0.06 }),
+        lock: () => {
+          tone(90, 0, 0.35, { type: 'square', gain: 0.35 });
+          tone(60, 0.12, 0.4, { type: 'sine', gain: 0.4 });
+        },
+        denied: () => tone(120, 0, 0.6, { type: 'sawtooth', gain: 0.3 }),
+        opened: () =>
+          [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.5, { gain: 0.22 })),
+      };
+
+      // --- drawing ------------------------------------------------------------
+      function show(title, note = '') {
+        statusEl.innerHTML = '';
+        const b = document.createElement('b');
+        b.textContent = title;
+        statusEl.appendChild(b);
+        if (note) {
+          const small = document.createElement('small');
+          small.textContent = note;
+          statusEl.appendChild(small);
+        }
+      }
+
+      function render() {
+        const { state } = vault;
+        document.body.classList.toggle('opened', state === 'opened');
+        dots.forEach((dot, i) => dot.classList.toggle('on', i < vault.typed.length));
+        const typing = state === 'set' || state === 'confirm' || state === 'entry';
+        pad.classList.toggle('hidden', !typing);
+        $('dots').classList.toggle('hidden', !typing);
+        $('cancel').style.visibility = state === 'entry' ? 'visible' : 'hidden';
+        openButton.classList.toggle('hidden', state !== 'locked');
+        againButton.classList.toggle('hidden', state !== 'opened');
+        door.classList.toggle('open', state === 'opened');
+        door.classList.toggle('turn', state === 'locked' || state === 'entry');
+        if (state === 'set') show('SET A COMBINATION', 'Any four numbers. Not a real PIN.');
+        if (state === 'confirm') show('TYPE IT AGAIN', 'To confirm.');
+        if (state === 'locked')
+          show(
+            'LOCKED',
+            vault.attempts ? `Attempts: ${vault.attempts}` : 'Only your combination opens it.',
+          );
+        if (state === 'entry') show('ENTER THE COMBINATION');
+        if (state === 'opened')
+          show(
+            'OPENED',
+            vault.attempts === 1 ? 'First try.' : `Opened on attempt ${vault.attempts}.`,
+          );
+      }
+
+      function shake() {
+        statusEl.classList.remove('shake');
+        void statusEl.offsetWidth;
+        statusEl.classList.add('shake');
+      }
+
+      function outcome(result) {
+        document.body.classList.remove('denied');
+        if (result === 'typed') sounds.key();
+        if (result === 'locked') sounds.lock();
+        if (result === 'mismatch') {
+          sounds.denied();
+          render();
+          show("THOSE DIDN'T MATCH", 'Set a combination again.');
+          shake();
+          return;
+        }
+        if (result === 'denied') {
+          sounds.denied();
+          document.body.classList.add('denied');
+          render();
+          show('ACCESS DENIED', `Attempts: ${vault.attempts}`);
+          shake();
+          return;
+        }
+        if (result === 'opened') sounds.opened();
+        render();
+      }
+
+      // --- input --------------------------------------------------------------
+      document.addEventListener('touchstart', wakeAudio, { passive: true });
+      document.addEventListener('mousedown', wakeAudio);
+
+      pad.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.digit !== undefined) outcome(press(vault, button.dataset.digit));
+        else if (button.id === 'erase') outcome(erase(vault));
+        else if (button.id === 'cancel') outcome(cancelEntry(vault));
+      });
+      openButton.addEventListener('click', () => outcome(beginEntry(vault)));
+      againButton.addEventListener('click', () => {
+        reset(vault, Date.now());
+        render();
+      });
+
+      // The glimpse: a press and hold on the handle, while locked, for as long
+      // as the hold lasts. Anything else on the handle does nothing.
+      let peekTimer = 0;
+      const startPeek = () => {
+        clearTimeout(peekTimer);
+        peekTimer = setTimeout(() => {
+          const code = peek(vault);
+          if (code === null) return;
+          glimpse.textContent = code.split('').join(' ');
+          glimpse.classList.add('show');
+        }, 450);
+      };
+      const endPeek = () => {
+        clearTimeout(peekTimer);
+        glimpse.classList.remove('show');
+        glimpse.textContent = '';
+      };
+      handle.addEventListener('touchstart', startPeek, { passive: true });
+      handle.addEventListener('touchend', endPeek);
+      handle.addEventListener('touchcancel', endPeek);
+      handle.addEventListener('mousedown', startPeek);
+      window.addEventListener('mouseup', endPeek);
+
+      // The crib card: hold the lock icon. Start over is inside it.
+      let cribTimer = 0;
+      const openCrib = () => {
+        clearTimeout(cribTimer);
+        cribTimer = setTimeout(() => cribEl.classList.add('show'), 700);
+      };
+      $('icon').addEventListener('touchstart', openCrib, { passive: true });
+      $('icon').addEventListener('mousedown', openCrib);
+      $('icon').addEventListener('touchend', () => clearTimeout(cribTimer));
+      $('icon').addEventListener('mouseup', () => clearTimeout(cribTimer));
+      cribEl.addEventListener('click', (event) => {
+        if (event.target.id === 'restart') {
+          reset(vault, Date.now());
+          render();
+        }
+        cribEl.classList.remove('show');
+      });
+
+      // Forget on a timer, and whenever the phone comes back to the page.
+      setInterval(() => {
+        tick(vault, Date.now());
+        if (vault.expired) {
+          vault.expired = false;
+          render();
+        }
+      }, 5000);
+      document.addEventListener('visibilitychange', endPeek);
+
+      render();
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+        const hadController = navigator.serviceWorker.controller !== null;
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || reloaded) return;
+          reloaded = true;
+          window.location.reload();
+        });
+      }
+    </script>
+  </body>
+</html>

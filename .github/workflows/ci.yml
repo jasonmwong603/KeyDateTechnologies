@@ -34,6 +34,11 @@ jobs:
       # breakage that headless checks cannot see — a dead keypad, an overlay
       # that never lifts, a number clipped off the side of the screen — only
       # shows up here.
+      # The runner has no browser of its own, and without one every smoke
+      # test stops at launch, before a single check runs.
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps chromium
+
       - name: Browser tests
         run: npm run test:browser
 

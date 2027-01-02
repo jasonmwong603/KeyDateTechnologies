@@ -1,0 +1,5 @@
+{
+  "name": "Wren",
+  "summary": "A vault that opens for one combination, and tells you which.",
+  "note": "Folders are codenames and the address defaults to the folder name, so this is served at /wren. Override the address on the host with SLUG_WREN; set that empty to take it off the air."
+}
